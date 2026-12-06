@@ -1,0 +1,33 @@
+app:
+  name: Local AI Studio
+
+paths:
+  data_dir: data
+  logs_dir: logs
+  database_file: data/database/studio.db
+  projects_dir: data/projects
+
+comfyui:
+  url: http://127.0.0.1:8188
+  workflow_api_path: config/workflow_api.json
+  workflow_mapping_path: config/workflow_mapping.json
+
+defaults:
+  fps: 16
+  width: 832
+  height: 480
+  duration_seconds: 5.0
+
+ffmpeg:
+  executable: ffmpeg
+  probe_executable: ffprobe
+  timeout_seconds: 3600.0
+
+retry:
+  max_attempts: 1
+
+render:
+  poll_interval_seconds: 2.0
+  ws_timeout_seconds: 1.0
+  job_timeout_seconds: 3600.0
+  history_grace_polls: 3

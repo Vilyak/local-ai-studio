@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "asteroid_what_if",
+    "title": "What If Everyone Found Out an Asteroid Would Hit Tomorrow?",
+    "description": "A long-form stickman documentary.",
+    "language": "en",
+    "style": "colorful 2D neon stickman animation",
+    "fps": 16,
+    "width": 832,
+    "height": 480
+  },
+  "characters": [
+    {
+      "id": "main_character",
+      "name": "Main Stickman",
+      "description": "Black spherical head, vivid magenta neon outline, large expressive white eyes, slim simplified body, bright yellow-orange hoodie."
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip_001",
+      "chapter": 1,
+      "scene": 1,
+      "sequence": 1,
+      "duration_seconds": 5,
+      "prompt": "A complete standalone English text-to-video prompt describing the character, environment, action, animation style and camera movement.",
+      "negative_prompt": "blurry, distorted anatomy, inconsistent limbs, low quality",
+      "seed": -1,
+      "status": "pending"
+    },
+    {
+      "id": "clip_002",
+      "chapter": 1,
+      "scene": 2,
+      "sequence": 1,
+      "duration_seconds": 7.5,
+      "prompt": "The main stickman stands on a rooftop at night, neon city lights behind him, he slowly looks up at the sky as a faint meteor crosses the frame. Colorful 2D neon stickman animation, wide shot, slow camera push-in.",
+      "negative_prompt": "blurry, distorted anatomy, inconsistent limbs, low quality",
+      "seed": 42,
+      "status": "pending"
+    },
+    {
+      "id": "clip_003",
+      "chapter": 2,
+      "scene": 1,
+      "sequence": 1,
+      "duration_seconds": 10,
+      "prompt": "A busy neon city street at night, the main stickman walks through the crowd while news screens on the buildings show an asteroid trajectory. Colorful 2D neon stickman animation, tracking camera, expressive body language.",
+      "negative_prompt": "blurry, distorted anatomy, inconsistent limbs, low quality",
+      "seed": -1,
+      "status": "pending"
+    }
+  ]
+}
