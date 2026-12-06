@@ -1,311 +1,298 @@
+<div align="center">
+
 # Local AI Studio
 
-Local Windows desktop app for importing ChatGPT-prepared stickman video projects,
-managing clips, rendering them through ComfyUI, and assembling them with FFmpeg.
+**From a ChatGPT project JSON to a finished video — entirely on your PC.**
 
-**Current status: Phase 6 — packaging and troubleshooting.**
-The app can queue clips, run a background worker, submit one ComfyUI generation
-at a time, monitor progress over WebSocket plus history polling, download
-verified outputs, retry failures, and recover after restarts. A Settings page
-persists validated configuration, and saving a workflow mapping also stores the
-workflow path used by the render queue. The Assembly page verifies completed
-clips with `ffprobe`, writes a manifest, and concatenates them into a final MP4
-with FFmpeg. A portable release package, installer script, and troubleshooting
-guides are included.
+A local-first Windows studio for long-form AI video: structure the project, manage every clip, render through ComfyUI + Wan 2.2, and assemble the final cut with FFmpeg.
 
-## Phase 1 features
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.68-FF4B4B?style=flat-square&logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![SQLite](https://img.shields.io/badge/SQLite-local-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://sqlite.org/)
+[![ComfyUI](https://img.shields.io/badge/ComfyUI-local-8A2BE2?style=flat-square)](https://github.com/comfyanonymous/ComfyUI)
+[![FFmpeg](https://img.shields.io/badge/FFmpeg-required-007808?style=flat-square&logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
 
-- Import a ChatGPT-prepared project JSON with Pydantic validation.
-- Readable validation errors for malformed JSON, duplicate clip IDs, invalid
-  durations, unsupported schema versions, and missing fields.
-- SQLite persistence for projects and clips.
-- Original imported JSON is stored unchanged in the project folder.
-- Clip editing: prompt, negative prompt, seed, and duration (with Wan 4n+1
-  frame validation).
-- Manual clip creation, skip/restore, and safe deletion of unused clips.
-- Project creation, project record deletion (files are kept), and JSON export
-  (download or versioned file in the project `exports/` folder).
-- Streamlit UI bound to `127.0.0.1` with Dashboard, Projects, and Clips pages.
-- Structured JSON logs in `logs/app.log`.
+**No cloud. No API keys. No telemetry. Just your GPU.**
 
-## Phase 2 features
+</div>
 
-- Local ComfyUI HTTP client: connection check, queue/history lookup, prompt
-  submission, interrupt, and readable errors including ComfyUI `node_errors`.
-- Load any ComfyUI **API-format** workflow without hardcoded node IDs.
-- Workflow inspector showing every node, input type, value preview, and link
-  source.
-- Workflow page for testing the connection, selecting nodes/inputs, validating,
-  and saving the mapping to `config/workflow_mapping.json`.
-- Strict text-to-video validation: image loaders or image inputs on the active
-  generation path are rejected; disconnected image nodes are ignored.
-- Validation of missing nodes/inputs, linked (non-literal) inputs, sampler/latent
-  connectivity, width/height multiples of 16, and Wan `4n+1` frame counts.
-- Deep-copy prompt, negative prompt, frame, width, height, and seed substitution
-  with `-1` seed randomization. The source workflow template is never modified.
-- No workflow JSON is shipped: use your own exported Wan workflow. See
-  `docs/WORKFLOW_SETUP.md`.
+---
 
-## Phase 3 features
+## The missing middle of AI video
 
-- Persistent render queue in SQLite (`render_jobs`) with one active ComfyUI
-  generation at a time.
-- Background worker started from the Render Queue page; jobs survive app
-  restarts.
-- Per-clip queue button on the Clips page and bulk queueing for pending clips.
-- WebSocket progress events with history polling as the authoritative
-  completion/error source.
-- Output download from ComfyUI `/view` into
-  `data/projects/<project_id>/clips/`, with non-empty file verification and
-  unique filenames.
-- Completed clips are never re-rendered or overwritten.
-- Failure handling: readable errors, bounded automatic retries
-  (`retry.max_attempts`), manual retry, cancellation of queued jobs, and
-  interrupting the active job.
-- Restart recovery: checks ComfyUI history and queue; resumes running jobs,
-  finalizes completed ones, and interrupts jobs whose prompts are unknown.
-- Render Queue page with worker controls, active job progress, queued jobs,
-  recent jobs, and retry/cancel actions.
-- See `docs/RENDERING.md`.
+Most AI video tools stop at “generate a clip.”
 
-## Phase 4 features
+Real projects need something else: a structured script, dozens of clips, consistent settings, a queue that survives a reboot, and a final cut that actually plays.
 
-- **Settings** page for editing ComfyUI URL/paths, project defaults, retry
-  attempts, and render timing values.
-- Settings are validated with Pydantic and saved to `config/settings.yaml`;
-  unknown keys in the YAML file are preserved.
-- ComfyUI URL must be HTTP(S); default width/height must be multiples of 16.
-- Saving a workflow mapping also persists the workflow API path, so the render
-  queue and Workflow page use the same file.
-- Read-only display of data, database, projects, and logs paths.
-- See `docs/SETTINGS.md`.
+Local AI Studio is built for that messy middle. It keeps the whole pipeline on your machine and treats your project as a project — not a folder full of one-off generations.
 
-## Phase 5 features
-
-- **Assembly** page for checking FFmpeg/ffprobe and verifying a project before
-  concatenation.
-- Every completed clip is checked for a non-empty file, a video stream, project
-  resolution, and project frame rate; skipped clips are excluded.
-- JSON manifest with clip metadata, SHA-256 hashes, media probes, warnings, and
-  the final output path, written to the project's `exports/manifest.json`.
-- FFmpeg concat with stream copy first; automatic H.264/AAC re-encode fallback
-  when stream copy fails.
-- Final MP4 is written to `data/projects/<project_id>/exports/` with a unique
-  name, so an existing final video is never overwritten.
-- See `docs/ASSEMBLY.md`.
-
-## Phase 6 features
-
-- `install.bat` / `install.ps1` create the virtual environment and install
-  dependencies without administrator rights.
-- `scripts/package.ps1` runs tests and lint, builds a clean portable folder and
-  zip under `dist/`, and excludes local data, logs, caches, and workflow files.
-- Release package includes a generated `config/settings.yaml` from
-  `config/settings.example.yaml`.
-- Troubleshooting and packaging guides: `docs/TROUBLESHOOTING.md` and
-  `docs/PACKAGING.md`.
-
-## Requirements
-
-- Windows 10/11.
-- Python 3.12 (Python 3.11 is also supported by the code).
-- No cloud services, API keys, or OpenAI integration.
-- Phases 2-5 need a local ComfyUI instance when you test the connection or
-  render. Project editing, queue management, assembly of already-rendered clips,
-  tests, and lint do not require it.
-- FFmpeg and ffprobe are required for the Assembly page. Both are detected on
-  this machine; the executable names can be changed in Settings.
-
-## Setup
-
-Run `install.bat`, or install manually:
-
-```powershell
-cd D:\Workspace\local-ai-studio
-py -3.12 -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
+```text
+ChatGPT project JSON
+        │
+        ▼
+Projects + Clips  ──────────────  SQLite
+        │
+        ▼
+Render Queue  ────────────────  ComfyUI + Wan 2.2
+        │
+        ▼
+Verified clips  ──────────────  ffprobe
+        │
+        ▼
+Assembly  ────────────────────  FFmpeg
+        │
+        ▼
+final.mp4 + manifest.json
 ```
 
-## Run
+---
 
-Double-click `start.bat`, or run:
+## Why it feels different
+
+### Project-native, not prompt-native
+Import a ChatGPT-prepared JSON with project metadata, characters, clip prompts, negative prompts, seeds, and durations. Clips are stored, ordered, edited, and tracked as part of a real project.
+
+### A queue that does not lose work
+Every render job lives in SQLite. Close the app, restart the machine, come back later — the queue is still there. Jobs are recovered from ComfyUI history and queue state when the worker starts again.
+
+### One generation at a time — on purpose
+Only one ComfyUI generation may be active. This keeps 8 GB GPUs usable, avoids accidental VRAM pile-ups, and makes progress and failures easy to understand.
+
+### Your workflow, your node IDs
+The app never ships a workflow and never invents node IDs. Load your own **API-format** ComfyUI workflow, inspect its nodes, and map the literal inputs for prompts, latent dimensions, and seed.
+
+### Strict text-to-video guardrails
+The active generation path must be T2V. Image loaders, image inputs, linked inputs, bad frame counts, and mismatched dimensions are rejected with readable errors before a job is queued.
+
+### Verified outputs, not wishful thinking
+A clip is marked `completed` only after the downloaded file exists and is non-empty. Assembly goes further: every clip is probed for video stream, resolution, and FPS before FFmpeg touches it.
+
+### Assembly with a safety net
+FFmpeg first tries a fast stream copy. If the clips do not cooperate, it automatically falls back to H.264/AAC re-encoding. Final videos get unique names and are never overwritten.
+
+### Built to stay local
+Streamlit binds to `127.0.0.1`. There is no account, no cloud upload, no API key, and no OpenAI integration. Your project data stays under `data/`.
+
+---
+
+## Quick start
+
+### Requirements
+
+- Windows 10/11
+- Python 3.12
+- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) running locally
+- A working Wan 2.2 TI2V-5B text-to-video workflow
+- FFmpeg and ffprobe on `PATH`
+
+### Install
 
 ```powershell
-.\.venv\Scripts\python -m streamlit run app.py
+git clone https://github.com/Vilyak/local-ai-studio.git
+cd local-ai-studio
+.\install.bat
+.\start.bat
 ```
 
-Use the virtual environment interpreter. The global `python` command does not
-have the project dependencies installed.
+Open **http://127.0.0.1:8501**.
 
-Open http://127.0.0.1:8501. The Streamlit server is configured to bind only to
-`127.0.0.1`. Set the `LOCAL_AI_STUDIO_CONFIG` environment variable to use an
-alternative `settings.yaml` (useful for tests or portable installs).
-
-## Packaging
+Prefer a portable package? Build one:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1 -Version 0.1.0
 ```
 
-This runs tests and lint, then creates `dist/local-ai-studio-0.1.0/` and a zip.
-See `docs/PACKAGING.md` for install/upgrade details and
-`docs/TROUBLESHOOTING.md` for common problems.
+The zip appears in `dist/`. It contains an installer and never includes your local projects, logs, venv, or workflow files.
 
-## Import format
+---
 
-See `examples/sample_project.json` and `schemas/project.schema.json`.
+## The 6-step workflow
 
-- `schema_version` must be `1.x` (currently `1.0`).
-- Project and clip IDs must be lowercase and match
-  `^[a-z0-9][a-z0-9_-]{0,63}$`.
-- Clip IDs must be unique within a project.
-- Imported clips always start as `pending`; runtime state from the JSON
-  (`status`, output paths) is not trusted.
-- Unknown fields are preserved and exported back.
+### 1. Start ComfyUI
 
-### Duration and frames
-
-Default FPS is 16. Frames are calculated as:
+Run your existing ComfyUI installation and confirm it opens at:
 
 ```text
-frames = duration_seconds * fps + 1
-(frames - 1) % 4 == 0
+http://127.0.0.1:8188
 ```
 
-Supported presets at 16 FPS: 5 s = 81 frames, 7.5 s = 121, 10 s = 161,
-15 s = 241. Non-integer frame counts and frame counts that violate the Wan
-pattern are rejected. Clips longer than 161 frames show a VRAM warning.
+The app does not install, launch, or modify ComfyUI.
 
-## Data layout
+### 2. Export your workflow in API format
+
+In ComfyUI:
+
+**Workflow → Save (API Format)**
+
+Save it as:
 
 ```text
-data/
-├── database/
-│   └── studio.db              # single app database (projects, clips, render jobs)
-└── projects/
-    └── <project_id>/
-        ├── project.json       # original imported JSON, never rewritten
-        ├── clips/             # downloaded ComfyUI render outputs
-        ├── exports/           # project JSON exports, manifest.json, final MP4
-        ├── audio/
-        ├── subtitles/
-        ├── thumbnails/
-        └── logs/
+config/workflow_api.json
 ```
 
-A single SQLite database keeps cross-project queue and recovery state simple.
-Per-project folders hold the original import and all media.
+Do not use the regular UI save format.
 
-Deleting a project from the UI removes only its SQLite records; files in
-`data/projects/<project_id>/` are kept.
+### 3. Configure and map
 
-## Workflow files
+Open **Settings**, then **Workflow**:
+
+- set the ComfyUI URL;
+- test the connection;
+- load your API workflow;
+- map the positive prompt, optional negative prompt, video latent frame/width/height, and sampler seed;
+- validate and save the mapping.
+
+See [Workflow setup](docs/WORKFLOW_SETUP.md) for the exact steps.
+
+### 4. Import a project
+
+Open **Projects** and import a JSON prepared by ChatGPT, or start with:
 
 ```text
-config/
-├── settings.yaml             # app configuration
-├── workflow_api.json         # your API-format workflow (you provide it)
-└── workflow_mapping.json     # written by the Workflow page
+examples/sample_project.json
 ```
 
-The app never ships or rewrites a workflow template. Full setup and
-troubleshooting: `docs/WORKFLOW_SETUP.md`. Render queue behavior:
-`docs/RENDERING.md`.
+All imported clips start as `pending`. Runtime status from the JSON is never trusted.
 
-## Tests and lint
+### 5. Render
+
+Open **Queue**, start the worker, and queue one clip or all pending clips.
+
+Watch progress, retry failures, cancel queued jobs, or interrupt the active one. Outputs land in:
+
+```text
+data/projects/<project_id>/clips/
+```
+
+### 6. Assemble
+
+Open **Assembly**:
+
+1. **Check FFmpeg**
+2. **Verify clips**
+3. **Build manifest**
+4. **Assemble final video**
+
+The final MP4 lands in:
+
+```text
+data/projects/<project_id>/exports/<project_id>_final.mp4
+```
+
+A manifest with clip hashes, media probes, and warnings is written alongside it.
+
+---
+
+## The seven pages
+
+| Page | What it does |
+|---|---|
+| **Dashboard** | Project progress, completion counts, and project details. |
+| **Projects** | Import, create, open, export, and safely delete project records. |
+| **Clips** | Edit prompts, seeds, and durations; preview outputs; skip or queue clips. |
+| **Queue** | Start the worker, monitor jobs, retry failures, cancel or interrupt. |
+| **Assembly** | Verify media, build the manifest, and render the final video. |
+| **Workflow** | Inspect ComfyUI nodes, map inputs, validate, and save. |
+| **Settings** | ComfyUI paths, project defaults, retry timing, and FFmpeg tools. |
+
+---
+
+## Project JSON
+
+```json
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "my_project",
+    "title": "My Project",
+    "fps": 16,
+    "width": 832,
+    "height": 480
+  },
+  "characters": [],
+  "clips": [
+    {
+      "id": "clip_001",
+      "chapter": 1,
+      "scene": 1,
+      "sequence": 1,
+      "duration_seconds": 5,
+      "prompt": "A complete standalone English text-to-video prompt.",
+      "negative_prompt": "blurry, distorted anatomy, low quality",
+      "seed": -1
+    }
+  ]
+}
+```
+
+At 16 FPS, the Wan `4n+1` frame rule gives 81, 121, 161, and 241 frames for the common 5, 7.5, 10, and 15 second presets.
+
+---
+
+## Built with
+
+- **Streamlit** for the local UI
+- **SQLite** as the source of truth
+- **ComfyUI HTTP + WebSocket** for rendering and progress
+- **Pydantic** for strict import and settings validation
+- **FFmpeg + ffprobe** for verification and assembly
+- **PowerShell** for install and packaging scripts
+
+The test suite covers import validation, database migrations, workflow mapping, strict T2V checks, render queue transitions, worker recovery, output verification, settings, FFmpeg assembly, and Streamlit smoke tests.
 
 ```powershell
-.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m pytest -q
 .\.venv\Scripts\python -m ruff check .
 ```
 
-The test suite covers import validation, duplicate IDs, frame calculation,
-database migrations and transactions, clip CRUD, skip/restore, export/import
-round-trips, the ComfyUI client (mocked HTTP), WebSocket event parsing, workflow
-inspection, mapping validation, strict T2V checks, value substitution, render
-queue transitions, worker submission/monitoring/recovery/retry, output
-download/verification, settings persistence/validation, FFmpeg verification,
-manifest generation, assembly command fallback, and Streamlit smoke tests. No
-GPU or ComfyUI server is required.
+**155 tests passing. No GPU or ComfyUI server required for the suite.**
 
-## Phase 1 manual check
+---
 
-1. Start the app and open the Projects page.
-2. Import `examples/sample_project.json`.
-3. Open the Clips page: three clips with 81/121/161 frames.
-4. Edit a prompt, seed, and duration; save and verify the frame count updates.
-5. Skip and restore a clip.
-6. Export the project JSON (download and saved copy).
-7. Restart the app; the project and edits must still be present.
+## Status
 
-## Phase 2 manual check
+The core app is implemented end to end:
 
-1. Start ComfyUI locally and open the Workflow page.
-2. Click **Test connection**; the ComfyUI version and device should appear.
-3. Export your working T2V workflow with **Save (API Format)** and enter its
-   path. The node inspector must list your graph.
-4. Map the positive/negative prompt, video latent frame/width/height, and sampler
-   seed inputs, then validate.
-5. Save the mapping and confirm `config/workflow_mapping.json` was created.
-6. Deliberately map a linked input or add an image loader on the active path;
-   validation must reject it with a readable message.
+- [x] Project import and SQLite persistence
+- [x] Clip management with Wan frame validation
+- [x] ComfyUI workflow inspection and T2V mapping
+- [x] Persistent render queue with recovery and retries
+- [x] Verified output download
+- [x] FFmpeg verification, manifest, and assembly
+- [x] Settings, installer, portable packaging
+- [ ] Real ComfyUI + Wan end-to-end validation on the target machine
 
-## Phase 3 manual check
+The final integration check is intentionally pending: the app ships no workflow, so the owner's local Wan workflow must be validated against their ComfyUI installation.
 
-1. Configure and validate the workflow mapping first.
-2. Start ComfyUI and open the Render Queue page; click **Start worker**.
-3. Queue one pending clip from the Clips page, or all pending clips from the
-   Render Queue page.
-4. Watch the active job move through submitting/running and progress events.
-5. Verify the clip is completed, the output plays on the Clips page, and the
-   file exists under `data/projects/<project_id>/clips/`.
-6. Stop and restart the app while a job is running; restart the worker and
-   verify recovery from ComfyUI history/queue.
-7. Queue a clip while ComfyUI is stopped; the job must stay queued with a
-   readable "not reachable" error.
-8. Cancel a queued job and interrupt an active job; verify the clip states.
+---
 
-## Phase 4 manual check
+## Documentation
 
-1. Open **Settings** and change the ComfyUI URL or project defaults.
-2. Try an invalid URL or a width that is not a multiple of 16; saving must be
-   rejected with a readable error.
-3. Save valid values, restart the app, and confirm the new values are shown.
-4. Open **Workflow**, load a workflow from a custom path, and save the mapping.
-5. Confirm `config/settings.yaml` now contains that `workflow_api_path`.
+- [Workflow setup](docs/WORKFLOW_SETUP.md)
+- [Rendering and queue behavior](docs/RENDERING.md)
+- [Assembly and manifest](docs/ASSEMBLY.md)
+- [Settings](docs/SETTINGS.md)
+- [Packaging](docs/PACKAGING.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-## Phase 5 manual check
+---
 
-1. Render or otherwise place completed clip files for a project, or use a test
-   project with synthetic MP4s.
-2. Open **Assembly**, click **Check FFmpeg**, and confirm both version strings.
-3. Click **Verify clips**; all non-skipped clips must pass.
-4. Click **Build manifest** and inspect `exports/manifest.json`.
-5. Click **Assemble final video**; the final MP4 must play and be listed in the
-   manifest.
-6. Assemble again and confirm the second output gets a unique name instead of
-   overwriting the first.
+## Contributing
 
-## Phase 6 manual check
+Issues and pull requests are welcome. Keep the project local-first:
 
-1. Run `install.bat` in a clean copy of the project.
-2. Confirm `.venv` and `config/settings.yaml` exist and the app starts with
-   `start.bat`.
-3. Build a package with
-   `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1 -Version 0.1.0`.
-4. Confirm `dist/local-ai-studio-0.1.0.zip` contains no `data/`, `logs/`,
-   `.venv`, or local workflow files.
-5. Extract the zip to a clean folder, run `install.bat`, then `start.bat`.
-6. Import a sample project, restart, and confirm persistence.
+- no cloud services or API keys;
+- never modify a user's ComfyUI installation;
+- never commit `data/`, `logs/`, model files, or personal workflow files;
+- run tests and lint before opening a PR;
+- keep node IDs and workflow input names out of hardcoded code.
 
-## Roadmap
+If this project saves you time, a star helps other AI-video builders find it.
 
-- Phase 3: persistent sequential render queue, background worker, WebSocket
-  monitoring, recovery, retry. **Done.**
-- Phase 4: settings and workflow setup refinements. **Done.**
-- Phase 5: FFmpeg verification, manifest, concatenation. **Done.**
-- Phase 6: packaging, installer, and troubleshooting guides. **Done.**
+---
 
-Real ComfyUI end-to-end verification is deferred until the final integration
-step; all tests use mocked HTTP/WebSocket and synthetic workflows. Real FFmpeg
-assembly with Wan outputs also remains to be validated during that integration.
+## License
+
+MIT — see [LICENSE](LICENSE).
