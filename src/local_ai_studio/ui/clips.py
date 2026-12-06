@@ -153,11 +153,24 @@ def _render_editor(services: Services, project: ProjectRecord, clip: ClipRecord)
     except FrameCalculationError as exc:
         st.error(str(exc))
     if frames_preview is not None:
-        st.caption(f"{frames_preview} frames at {project.fps} fps (Wan 4n+1).")
+        st.caption(
+            f"{frames_preview} source frames at {project.fps} fps (Wan 4n+1)."
+        )
+        export_fps = services.settings.defaults.export_fps
+        if export_fps != project.fps:
+            export_frames = round(
+                (frames_preview - 1) * export_fps / project.fps
+            ) + 1
+            st.caption(
+                f"Final export: {export_frames} frames at {export_fps} fps via "
+                "real motion interpolation; the source clip stays unchanged."
+            )
         if is_long_clip(frames_preview):
             st.warning(
-                "Long clips may not fit in 8 GB VRAM on the target GPU. "
-                "Test one before queuing many."
+                "Experimental: this is beyond Wan's native 121-frame (5s at "
+                f"24 fps) window. Quality may drift, and a {frames_preview}-frame "
+                "render can run out of memory or take hours on an 8 GB GPU. "
+                "Test one clip before queuing the rest."
             )
 
     prompt = st.text_area(

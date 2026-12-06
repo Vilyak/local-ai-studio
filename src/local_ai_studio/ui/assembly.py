@@ -61,9 +61,15 @@ def _render_readiness(services: Services, project: ProjectRecord) -> None:
         "Needs attention",
         total - counts.get("completed", 0) - counts.get("skipped", 0),
     )
+    export_fps = services.settings.defaults.export_fps
+    interpolation = (
+        f" → {export_fps} fps export via motion interpolation"
+        if export_fps != project.fps
+        else ""
+    )
     st.caption(
-        f"Target: {project.width}x{project.height} at {project.fps} fps. "
-        "Skipped clips are excluded from the final video."
+        f"Source clips: {project.width}x{project.height} at {project.fps} fps"
+        f"{interpolation}. Skipped clips are excluded from the final video."
     )
 
 
@@ -168,7 +174,15 @@ def _render_actions(
             except LocalAIStudioError as exc:
                 st.error(str(exc))
             else:
-                mode = "re-encoded" if result.used_reencode else "stream-copied"
+                if result.used_interpolation:
+                    mode = (
+                        f"interpolated to {result.manifest.export_fps} fps "
+                        "(originals unchanged)"
+                    )
+                elif result.used_reencode:
+                    mode = "re-encoded"
+                else:
+                    mode = "stream-copied"
                 st.success(
                     f"Assembled {result.output_path.name} "
                     f"({result.output_size_bytes} bytes, {mode})."

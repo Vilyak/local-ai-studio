@@ -21,7 +21,7 @@ class ProjectMeta(BaseModel):
     description: str = ""
     language: str = Field(default="en", min_length=1, max_length=32)
     style: str = ""
-    fps: int = Field(default=16, ge=1, le=120)
+    fps: int = Field(default=24, ge=1, le=120)
     width: int = Field(default=832, ge=64, le=4096)
     height: int = Field(default=480, ge=64, le=4096)
 

@@ -123,6 +123,7 @@ class AssemblyService:
             width=_as_int(video.get("width")) if video else None,
             height=_as_int(video.get("height")) if video else None,
             fps=fps,
+            frames=_as_int(video.get("nb_frames")) if video else None,
             video_codec=_as_str(video.get("codec_name")) if video else None,
             audio_codec=_as_str(audio.get("codec_name")) if audio else None,
             size_bytes=size_bytes,
@@ -204,15 +205,24 @@ class AssemblyService:
                 )
             )
 
+        export_fps = self.settings.defaults.export_fps
+        warnings = list(report.warnings)
+        if export_fps != project.fps:
+            warnings.append(
+                f"Final export will interpolate {project.fps} fps source clips to "
+                f"{export_fps} fps. Original clips are not modified."
+            )
+
         return AssemblyManifest(
             project_id=project.id,
             title=project.title,
             fps=project.fps,
+            export_fps=export_fps,
             width=project.width,
             height=project.height,
             created_at=utc_now(),
             clips=entries,
-            warnings=report.warnings,
+            warnings=warnings,
         )
 
     def manifest_path(self, project: ProjectRecord) -> Path:
@@ -256,6 +266,12 @@ class AssemblyService:
         concat_path = exports_dir / f".concat_{uuid.uuid4().hex}.txt"
         timeout = self.settings.ffmpeg.timeout_seconds
 
+        export_fps = manifest.export_fps
+        interpolate = export_fps != project.fps
+        expected_frames = (
+            _expected_export_frames(manifest) if interpolate else None
+        )
+
         try:
             try:
                 concat_path.write_text(
@@ -268,34 +284,57 @@ class AssemblyService:
             except OSError as exc:
                 raise AssemblyError(f"Could not write the concat list: {exc}") from exc
 
-            command = _copy_command(
-                self.settings.ffmpeg.executable, concat_path, output_path
-            )
             used_reencode = False
-            try:
-                result = self._run(command, timeout=timeout)
-            except AssemblyError:
-                output_path.unlink(missing_ok=True)
-                raise
-            if result.returncode != 0:
-                output_path.unlink(missing_ok=True)
-                used_reencode = True
-                command = _reencode_command(
+            used_interpolation = False
+            if interpolate:
+                command = _interpolate_command(
                     self.settings.ffmpeg.executable,
                     concat_path,
                     output_path,
-                    project.fps,
+                    export_fps,
+                    expected_frames,
+                )
+                used_reencode = True
+                used_interpolation = True
+                try:
+                    result = self._run(command, timeout=timeout)
+                except AssemblyError:
+                    output_path.unlink(missing_ok=True)
+                    raise
+                if result.returncode != 0:
+                    output_path.unlink(missing_ok=True)
+                    raise AssemblyError(
+                        "FFmpeg motion interpolation failed: "
+                        f"{_tail(result.stderr)}"
+                    )
+            else:
+                command = _copy_command(
+                    self.settings.ffmpeg.executable, concat_path, output_path
                 )
                 try:
                     result = self._run(command, timeout=timeout)
                 except AssemblyError:
                     output_path.unlink(missing_ok=True)
                     raise
-            if result.returncode != 0:
-                output_path.unlink(missing_ok=True)
-                raise AssemblyError(
-                    f"FFmpeg assembly failed: {_tail(result.stderr)}"
-                )
+                if result.returncode != 0:
+                    output_path.unlink(missing_ok=True)
+                    used_reencode = True
+                    command = _reencode_command(
+                        self.settings.ffmpeg.executable,
+                        concat_path,
+                        output_path,
+                        project.fps,
+                    )
+                    try:
+                        result = self._run(command, timeout=timeout)
+                    except AssemblyError:
+                        output_path.unlink(missing_ok=True)
+                        raise
+                if result.returncode != 0:
+                    output_path.unlink(missing_ok=True)
+                    raise AssemblyError(
+                        f"FFmpeg assembly failed: {_tail(result.stderr)}"
+                    )
             if not output_path.is_file():
                 raise AssemblyError("FFmpeg did not produce an output file.")
             try:
@@ -317,6 +356,14 @@ class AssemblyService:
             if output_media.video_codec is None:
                 output_path.unlink(missing_ok=True)
                 raise AssemblyError("The final output has no video stream.")
+            if output_media.fps is None or abs(output_media.fps - export_fps) > 0.05:
+                actual = (
+                    f"{output_media.fps:g}" if output_media.fps is not None else "unknown"
+                )
+                output_path.unlink(missing_ok=True)
+                raise AssemblyError(
+                    f"The final output is {actual} fps, expected {export_fps} fps."
+                )
 
             updated = manifest.model_copy(
                 update={
@@ -327,11 +374,13 @@ class AssemblyService:
             )
             self.write_manifest(updated)
             self.log.info(
-                "Assembled project %s into %s (%s bytes, reencoded=%s)",
+                "Assembled project %s into %s (%s bytes, reencoded=%s, "
+                "interpolated=%s)",
                 project.id,
                 output_path,
                 output_size,
                 used_reencode,
+                used_interpolation,
             )
             return AssemblyResult(
                 manifest=updated,
@@ -340,6 +389,7 @@ class AssemblyService:
                 output_media=output_media,
                 command=list(command),
                 used_reencode=used_reencode,
+                used_interpolation=used_interpolation,
             )
         finally:
             concat_path.unlink(missing_ok=True)
@@ -509,12 +559,28 @@ def _copy_command(executable: str, concat_path: Path, output_path: Path) -> list
     ]
 
 
+def _expected_export_frames(manifest: AssemblyManifest) -> int | None:
+    total_source_frames = sum(clip.frames for clip in manifest.clips)
+    if total_source_frames <= 0 or manifest.fps <= 0:
+        return None
+    # The app's frame convention includes both endpoints (duration * fps + 1),
+    # so scale the intervals and add the endpoint back.
+    scaled = (total_source_frames - 1) * manifest.export_fps / manifest.fps
+    return int(round(scaled)) + 1
+
+
 def _reencode_command(
     executable: str,
     concat_path: Path,
     output_path: Path,
     fps: int,
 ) -> list[str]:
+    """Re-encode at the source FPS.
+
+    ``-r`` only duplicates or drops frames; it is not motion interpolation.
+    It is used here solely to normalize a stream copy that failed. Real FPS
+    conversion goes through :func:`_interpolate_command`.
+    """
     return [
         executable,
         "-y",
@@ -545,6 +611,60 @@ def _reencode_command(
         "+faststart",
         str(output_path),
     ]
+
+
+def _interpolate_command(
+    executable: str,
+    concat_path: Path,
+    output_path: Path,
+    export_fps: int,
+    max_frames: int | None,
+) -> list[str]:
+    """Build a real motion-interpolation command.
+
+    FFmpeg's ``minterpolate`` synthesizes intermediate frames; changing the
+    container frame rate alone would only speed up or slow down playback.
+    """
+    command = [
+        executable,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(concat_path),
+        "-vf",
+        (
+            f"minterpolate=fps={export_fps}:"
+            "mi_mode=mci:mc_mode=aobmc:vsbmc=1"
+        ),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+    ]
+    if max_frames is not None and max_frames > 0:
+        command.extend(["-frames:v", str(max_frames)])
+    command.extend(
+        [
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
+    )
+    return command
 
 
 def _tail(value: object, limit: int = 800) -> str:

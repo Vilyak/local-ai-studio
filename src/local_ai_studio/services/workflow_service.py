@@ -30,6 +30,7 @@ from local_ai_studio.models.workflow import (
 )
 from local_ai_studio.services.comfyui_client import ComfyUIClient
 from local_ai_studio.utils.paths import atomic_write_text
+from local_ai_studio.utils.video import EXPERIMENTAL_MAX_FRAMES
 
 
 @dataclass(frozen=True)
@@ -243,7 +244,16 @@ class WorkflowService:
                 _issue(
                     "error",
                     f"Frame count {frames} must be positive and follow the Wan pattern "
-                    "4n+1 (81, 121, 161, ...).",
+                    "4n+1 (61, 121, 181, 241).",
+                )
+            )
+        elif frames is not None and frames > EXPERIMENTAL_MAX_FRAMES:
+            issues.append(
+                _issue(
+                    "error",
+                    f"Frame count {frames} exceeds the supported maximum of "
+                    f"{EXPERIMENTAL_MAX_FRAMES} frames (10s at 24 fps). Split "
+                    "longer scenes into shorter clips.",
                 )
             )
 

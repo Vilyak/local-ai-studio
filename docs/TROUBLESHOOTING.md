@@ -41,8 +41,20 @@ Keep the server bound to `127.0.0.1`.
 - If ComfyUI is down, jobs remain queued with a readable error.
 - Failed jobs can be retried from the Queue page; automatic retries are
   controlled by `retry.max_attempts` in Settings.
+- Out-of-memory errors are never retried automatically. Lower the resolution
+  (for example 832×480) or use a 5-second / 121-frame clip. The project and
+  queue are preserved.
 - Do not delete the SQLite database to "fix" a queue; use the UI actions and
   read `logs/app.log` first.
+
+## The clip is too long
+
+- A single clip is capped at 241 frames (10 seconds at 24 fps).
+- 15 seconds must be split into 10 s + 5 s; 20 seconds into 10 s + 10 s.
+- The 5-second / 121-frame profile is Wan's native window and the safest choice
+  on an 8 GB GPU.
+- 10-second clips are experimental even on 24 GB cards; quality may drift
+  because 241 frames is outside Wan's training window.
 
 ## FFmpeg or ffprobe is missing
 
@@ -63,6 +75,14 @@ Keep the server bound to `127.0.0.1`.
 The app automatically retries with an H.264/AAC re-encode. This is normal when
 clip codecs or timebases differ. The final video is still written; check the
 Assembly page message for whether a re-encode was used.
+
+## Final export is 30 fps but sources are 24 fps
+
+This is expected. The default pipeline generates 241 frames at 24 fps and
+interpolates to 301 frames at 30 fps during assembly. It uses FFmpeg
+`minterpolate`, not an FPS metadata change, and never modifies the source clips.
+If interpolation fails or is too slow, set **Export FPS** equal to the
+generation FPS and assemble again.
 
 ## Data, logs, or configuration
 

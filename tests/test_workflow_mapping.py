@@ -245,6 +245,18 @@ def test_dimensions_and_frames_are_validated(settings: AppSettings) -> None:
     assert "4n+1" in messages
 
 
+def test_frames_above_experimental_max_are_rejected(
+    settings: AppSettings,
+) -> None:
+    result = _service(settings).validate(
+        make_workflow(), make_mapping(), frames=361
+    )
+
+    messages = _messages(result)
+    assert not result.is_valid
+    assert "exceeds the supported maximum" in messages
+
+
 def test_prepare_workflow_substitutes_values(settings: AppSettings) -> None:
     template = make_workflow()
     request = RenderRequest(
@@ -338,7 +350,7 @@ def test_prepare_for_clip_uses_project_and_clip(
         make_workflow(), make_mapping(), project, clip
     )
 
-    assert prepared.request.frames == 121
+    assert prepared.request.frames == 241
     assert prepared.request.width == 832
     assert prepared.request.height == 480
     assert prepared.workflow["2"]["inputs"]["text"] == clip.prompt

@@ -70,7 +70,7 @@ The active generation path must be T2V. Image loaders, image inputs, linked inpu
 A clip is marked `completed` only after the downloaded file exists and is non-empty. Assembly goes further: every clip is probed for video stream, resolution, and FPS before FFmpeg touches it.
 
 ### Assembly with a safety net
-FFmpeg first tries a fast stream copy. If the clips do not cooperate, it automatically falls back to H.264/AAC re-encoding. Final videos get unique names and are never overwritten.
+When the export FPS matches the source, FFmpeg uses a fast stream copy, with an automatic H.264/AAC re-encode fallback. When it does not, assembly performs real motion interpolation instead of only rewriting the frame-rate metadata. Source clips stay untouched, and final videos get unique names so they are never overwritten.
 
 ### Built to stay local
 Streamlit binds to `127.0.0.1`. There is no account, no cloud upload, no API key, and no OpenAI integration. Your project data stays under `data/`.
@@ -119,6 +119,10 @@ http://127.0.0.1:8188
 ```
 
 The app does not install, launch, or modify ComfyUI.
+
+> **8 GB note:** ComfyUI documents Wan 2.2 5B as fitting on 8 GB with native
+> offloading. That statement applies to the native 121-frame, 1280×704
+> template. It is not a guarantee for 241-frame renders.
 
 ### 2. Export your workflow in API format
 
@@ -207,7 +211,7 @@ A manifest with clip hashes, media probes, and warnings is written alongside it.
   "project": {
     "id": "my_project",
     "title": "My Project",
-    "fps": 16,
+    "fps": 24,
     "width": 832,
     "height": 480
   },
@@ -218,7 +222,7 @@ A manifest with clip hashes, media probes, and warnings is written alongside it.
       "chapter": 1,
       "scene": 1,
       "sequence": 1,
-      "duration_seconds": 5,
+      "duration_seconds": 10,
       "prompt": "A complete standalone English text-to-video prompt.",
       "negative_prompt": "blurry, distorted anatomy, low quality",
       "seed": -1
@@ -227,7 +231,29 @@ A manifest with clip hashes, media probes, and warnings is written alongside it.
 }
 ```
 
-At 16 FPS, the Wan `4n+1` frame rule gives 81, 121, 161, and 241 frames for the common 5, 7.5, 10, and 15 second presets.
+## Frame rates, durations, and honest limits
+
+- **Generation is 24 fps.** Wan 2.2 TI2V-5B is a 24 fps model. Its native
+  training window is **121 frames (~5 s)**.
+- **The default profile is 10 s = 241 frames at 24 fps**, at 832×480. This is
+  **experimental**: 241 frames is twice the native window. On an 8 GB
+  RTX 2060 SUPER it can be slow, may drift, or may run out of memory. Validate
+  one clip on your machine before queueing a whole project.
+- **The delivered file is 30 fps: 301 frames for a 10 s clip.** The app
+  generates 241 frames at 24 fps and uses FFmpeg `minterpolate` to synthesize
+  the extra frames. It never changes only the FPS metadata and never modifies
+  the source clip.
+- **A single clip is capped at 241 frames.** Split longer scenes:
+  15 s = 10 s + 5 s, 20 s = 10 s + 10 s. The 5 s / 121-frame profile remains
+  the native, safest fallback.
+- **30 fps is an export setting, not a Wan generation mode.** Wan does not
+  generate 30 fps natively.
+- **No duration is guaranteed until it passes a real render on the target
+  hardware.** The app ships no workflow and cannot validate ComfyUI for you.
+
+The Wan `4n+1` rule gives 121 frames for 5 s and 241 for 10 s at 24 fps.
+30 fps export frames are calculated separately; they do not need to follow
+`4n+1`.
 
 ---
 
@@ -247,7 +273,7 @@ The test suite covers import validation, database migrations, workflow mapping, 
 .\.venv\Scripts\python -m ruff check .
 ```
 
-**155 tests passing. No GPU or ComfyUI server required for the suite.**
+**167 tests passing. No GPU or ComfyUI server required for the suite.**
 
 ---
 
@@ -261,10 +287,13 @@ The core app is implemented end to end:
 - [x] Persistent render queue with recovery and retries
 - [x] Verified output download
 - [x] FFmpeg verification, manifest, and assembly
+- [x] 24 fps generation with 30 fps interpolated export
+- [x] OOM fail-fast with preserved project and queue
 - [x] Settings, installer, portable packaging
+- [ ] Real 241-frame render on the 8 GB target GPU
 - [ ] Real ComfyUI + Wan end-to-end validation on the target machine
 
-The final integration check is intentionally pending: the app ships no workflow, so the owner's local Wan workflow must be validated against their ComfyUI installation.
+The final integration check is intentionally pending: the app ships no workflow, so the owner's local Wan workflow must be validated against their ComfyUI installation. The 10 s / 241-frame profile is not advertised as guaranteed until that test passes.
 
 ---
 

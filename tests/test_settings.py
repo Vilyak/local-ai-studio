@@ -67,6 +67,16 @@ def test_comfyui_url_is_validated() -> None:
     )
 
 
+def test_generation_and_export_defaults() -> None:
+    defaults = DefaultsSection()
+
+    assert defaults.fps == 24
+    assert defaults.export_fps == 30
+    assert defaults.duration_seconds == 10.0
+    assert defaults.width == 832
+    assert defaults.height == 480
+
+
 def test_default_dimensions_must_be_multiple_of_16() -> None:
     with pytest.raises(ValidationError, match="multiple of 16"):
         DefaultsSection(width=830)

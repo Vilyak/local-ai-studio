@@ -20,7 +20,7 @@ def test_update_clip_recalculates_frames(services: Services, sample_project: dic
         project_id, "clip_001", ClipUpdate(duration_seconds=7.5, seed=7)
     )
     assert clip.duration_seconds == 7.5
-    assert clip.frames == 121
+    assert clip.frames == 181
     assert clip.seed == 7
 
 
@@ -28,6 +28,16 @@ def test_update_rejects_invalid_duration(services: Services, sample_project: dic
     project_id = _import_sample(services, sample_project)
     with pytest.raises(ClipEditError, match="non-integer"):
         services.clips.update_clip(project_id, "clip_001", ClipUpdate(duration_seconds=5.1))
+
+
+def test_update_rejects_clips_above_experimental_max(
+    services: Services, sample_project: dict
+) -> None:
+    project_id = _import_sample(services, sample_project)
+    with pytest.raises(ClipEditError, match="exceeds the supported maximum"):
+        services.clips.update_clip(
+            project_id, "clip_001", ClipUpdate(duration_seconds=15)
+        )
 
 
 def test_cannot_edit_active_clip(services: Services, sample_project: dict) -> None:

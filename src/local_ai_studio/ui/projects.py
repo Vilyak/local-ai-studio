@@ -50,10 +50,11 @@ def render(services: Services) -> None:
             second_row = st.columns(2)
             language = second_row[0].text_input("Language", value="en")
             fps = second_row[1].number_input(
-                "FPS",
+                "Generation FPS",
                 min_value=1,
                 max_value=120,
                 value=services.settings.defaults.fps,
+                help="Wan 2.2 is trained at 24 fps.",
             )
             third_row = st.columns(2)
             width = third_row[0].number_input(
@@ -110,7 +111,9 @@ def render(services: Services) -> None:
             with info_column:
                 st.markdown(f"**{project.title}**")
                 st.caption(
-                    f"`{project.id}` | {project.width}x{project.height} @ {project.fps} fps | "
+                    f"`{project.id}` | {project.width}x{project.height} @ "
+                    f"{project.fps} fps source → "
+                    f"{services.settings.defaults.export_fps} fps export | "
                     f"{total} clips | {counts['completed']} completed"
                 )
                 if project.description:

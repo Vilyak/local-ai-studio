@@ -12,7 +12,7 @@ def test_create_empty_project_and_add_clip(services: Services) -> None:
         ProjectMeta(
             id="manual_project",
             title="Manual Project",
-            fps=16,
+            fps=24,
             width=832,
             height=480,
         )
@@ -26,11 +26,11 @@ def test_create_empty_project_and_add_clip(services: Services) -> None:
             chapter=1,
             scene=1,
             sequence=1,
-            duration_seconds=5,
+            duration_seconds=10,
             prompt="A standalone test prompt.",
         ),
     )
-    assert clip.frames == 81
+    assert clip.frames == 241
     assert clip.status.value == "pending"
 
 
@@ -50,7 +50,7 @@ def test_export_preserves_metadata_and_runtime_state(
     first_clip = next(clip for clip in document["clips"] if clip["id"] == "clip_001")
     assert first_clip["camera"] == "wide"
     assert first_clip["prompt"] == "Edited standalone prompt."
-    assert first_clip["frames"] == 81
+    assert first_clip["frames"] == 241
     second_clip = next(clip for clip in document["clips"] if clip["id"] == "clip_002")
     assert second_clip["status"] == "skipped"
 

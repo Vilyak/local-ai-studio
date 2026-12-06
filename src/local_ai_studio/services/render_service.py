@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -398,6 +399,12 @@ class RenderService:
         auto_retry: bool = True,
         interrupted: bool = False,
     ) -> RenderJobRecord:
+        if is_out_of_memory_message(message):
+            # OOM is deterministic for the same clip and settings. Retrying
+            # burns hours and can leave ComfyUI in a bad state, so fail fast
+            # while preserving the project, clip, and queue.
+            auto_retry = False
+            message = add_oom_guidance(message)
         new_job_id: int | None = None
         with self.database.transaction() as connection:
             row = self._require_job_row(connection, job_id)
@@ -874,6 +881,39 @@ class RenderService:
             finished_at=parse_iso(row["finished_at"]),
             updated_at=updated_at,
         )
+
+
+OOM_MARKERS = (
+    "out of memory",
+    "outofmemory",
+    "cuda error: out of memory",
+    "allocation on device",
+    "not enough memory",
+    "insufficient memory",
+    "failed to allocate",
+    "torch.outofmemoryerror",
+)
+_OOM_WORD = re.compile(r"\boom\b", re.IGNORECASE)
+
+
+def is_out_of_memory_message(message: str) -> bool:
+    """Detect ComfyUI/CUDA/PyTorch out-of-memory failures."""
+    text = (message or "").casefold()
+    if any(marker in text for marker in OOM_MARKERS):
+        return True
+    return _OOM_WORD.search(text) is not None
+
+
+def add_oom_guidance(message: str) -> str:
+    if not is_out_of_memory_message(message):
+        return message
+    return (
+        f"{message}\n\n"
+        "GPU out of memory. The project, clip, and queue were preserved. "
+        "Lower the resolution (for example 832x480) or use a shorter native "
+        "5-second clip, then retry manually. OOM failures are never retried "
+        "automatically."
+    )
 
 
 def history_failure_message(entry: dict[str, Any]) -> str | None:

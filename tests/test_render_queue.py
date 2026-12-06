@@ -22,9 +22,11 @@ from local_ai_studio.models.workflow import (
 )
 from local_ai_studio.services import Services, build_services
 from local_ai_studio.services.render_service import (
+    add_oom_guidance,
     extract_output_files,
     history_failure_message,
     history_is_complete,
+    is_out_of_memory_message,
     prompt_in_queue,
     select_video_output,
 )
@@ -407,6 +409,44 @@ def test_fail_job_auto_retries(make_settings, tmp_path: Path, sample_project: di
     assert clip is not None
     assert clip.status is ClipStatus.QUEUED
     assert clip.error_message == "execution error"
+
+
+def test_fail_job_never_auto_retries_oom(
+    make_settings, tmp_path: Path, sample_project: dict
+) -> None:
+    services = _retry_services(make_settings, tmp_path)
+    _configure(services)
+    project = _import_project(services, sample_project)
+    job = services.renders.enqueue_clip(project.id, "clip_001")
+    services.renders.claim_next_job()
+    services.renders.mark_running(job.id, "prompt-1", 1)
+
+    failed = services.renders.fail_job(
+        job.id, "CUDA error: out of memory", auto_retry=True
+    )
+
+    assert failed.id == job.id
+    assert failed.status is RenderJobStatus.FAILED
+    assert failed.error_message is not None
+    assert "Lower the resolution" in failed.error_message
+    assert services.renders.list_jobs(statuses=[RenderJobStatus.QUEUED]) == []
+    clip = services.clips.get_clip(project.id, "clip_001")
+    assert clip is not None
+    assert clip.status is ClipStatus.FAILED
+    assert clip.error_message is not None
+    assert "out of memory" in clip.error_message.casefold()
+
+
+def test_oom_detection_helpers() -> None:
+    assert is_out_of_memory_message("CUDA error: out of memory")
+    assert is_out_of_memory_message("torch.OutOfMemoryError: CUDA OOM")
+    assert is_out_of_memory_message("Allocation on device 0 failed")
+    assert is_out_of_memory_message("OOM when allocating tensor")
+    assert not is_out_of_memory_message("a room without a view")
+    assert not is_out_of_memory_message("execution error")
+    guided = add_oom_guidance("CUDA error: out of memory")
+    assert "preserved" in guided
+    assert add_oom_guidance("boom") == "boom"
 
 
 def test_fail_job_without_retry_marks_clip_failed(

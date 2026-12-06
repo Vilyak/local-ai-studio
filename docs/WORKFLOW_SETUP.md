@@ -79,8 +79,20 @@ the URL and workflow paths later; see `SETTINGS.md`.
 - The video latent node is connected to the sampler, and the prompt nodes are on
   the sampler/latent path.
 - Width and height are positive multiples of 16.
-- The frame count follows the Wan pattern `4n+1` (81, 121, 161, ...).
+- The frame count follows the Wan pattern `4n+1` (61, 121, 181, 241) and does
+  not exceed 241 frames per clip.
 - The workflow serializes to strict JSON.
+
+## Video output frame rate
+
+Set the workflow's video-output node (for example `CreateVideo`) to **24 fps**.
+The app writes the clip's frame count into the mapped latent node, but it does
+not rewrite an FPS input inside your workflow. A 16 fps workflow produces a
+16 fps file, which fails assembly verification for a 24 fps project.
+
+The official Wan 2.2 TI2V-5B template already uses 24 fps and a 121-frame
+latent. The app can raise the length to 241 for the experimental 10-second
+profile; validate that on your GPU before queueing a series.
 
 ## Strict text-to-video enforcement
 

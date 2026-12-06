@@ -130,7 +130,7 @@
           "type": "string"
         },
         "fps": {
-          "default": 16,
+          "default": 24,
           "maximum": 120,
           "minimum": 1,
           "title": "Fps",

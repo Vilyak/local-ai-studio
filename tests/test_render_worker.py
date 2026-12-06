@@ -197,7 +197,7 @@ def test_worker_submits_and_completes(
     assert submitted["2"]["inputs"]["text"] == (
         "A complete standalone English text-to-video prompt."
     )
-    assert submitted["3"]["inputs"]["length"] == 81
+    assert submitted["3"]["inputs"]["length"] == 241
     assert submitted["3"]["inputs"]["width"] == 832
     assert submitted["3"]["inputs"]["height"] == 480
     running = services.renders.get_job(job.id)

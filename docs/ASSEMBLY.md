@@ -8,7 +8,8 @@ concatenates the clips into a final MP4 with FFmpeg. It does not call ComfyUI.
 - FFmpeg and ffprobe must be available. By default the app runs `ffmpeg` and
   `ffprobe` from `PATH`; change the executable names in **Settings** if needed.
 - Every non-skipped clip must be completed and have a verified output file.
-- Completed clips must match the project resolution and frame rate.
+- Completed clips must match the project resolution and generation frame rate.
+- The export frame rate comes from **Settings → Export FPS** (default 30).
 
 Use **Check FFmpeg** on the Assembly page to print both version strings.
 
@@ -19,7 +20,7 @@ Use **Check FFmpeg** on the Assembly page to print both version strings.
 - the file exists and is not empty;
 - a video stream is present;
 - width and height match the project;
-- frame rate matches the project (within 0.05 fps);
+- source frame rate matches the project generation FPS (within 0.05 fps);
 - duration is close to the clip duration (warnings only).
 
 Skipped clips are excluded from verification and assembly. Pending, queued,
@@ -30,10 +31,10 @@ generating, failed, or cancelled clips block assembly with a readable error.
 **Build manifest** writes `data/projects/<project_id>/exports/manifest.json`.
 It contains:
 
-- project ID, title, FPS, width, and height;
+- project ID, title, source FPS, export FPS, width, and height;
 - ordered clip entries with chapter/scene/sequence, duration, frames, seed,
   prompt, negative prompt, output path, size, SHA-256, and media probe;
-- verification warnings;
+- verification warnings, including a note when interpolation will be used;
 - final output path, size, and probe after a successful assembly.
 
 The manifest is rewritten on each build/assembly. Existing final videos are
@@ -41,11 +42,24 @@ never overwritten.
 
 ## Concatenation
 
-**Assemble final video** runs FFmpeg with the concat demuxer:
+**Assemble final video** runs FFmpeg with the concat demuxer.
+
+When **Export FPS equals the project generation FPS**:
 
 1. Stream copy: `-c copy` with `+faststart`.
 2. If stream copy fails, re-encode to H.264/AAC (`libx264`, CRF 18,
    `yuv420p`) at the project FPS.
+
+When **Export FPS differs** (the default `24 → 30`):
+
+1. FFmpeg `minterpolate` synthesizes real intermediate frames
+   (`fps=30:mi_mode=mci:mc_mode=aobmc:vsbmc=1`).
+2. The result is encoded to H.264/AAC at the export FPS.
+3. The frame count is capped to the expected output (241 source frames →
+   301 frames at 30 fps) so a 10 s clip does not gain an extra frame.
+
+`-r` is never used as a substitute for interpolation. Source clips are read
+only and are never modified.
 
 The output is written to
 `data/projects/<project_id>/exports/<project_id>_final.mp4`. If that file
@@ -58,7 +72,7 @@ not leave a partial final video.
 
 - **FFmpeg executable**: command or absolute path (default `ffmpeg`).
 - **ffprobe executable**: command or absolute path (default `ffprobe`).
-- **Assembly timeout**: maximum seconds for one FFmpeg command (default 3600).
+- **Assembly timeout**: maximum seconds for one FFmpeg command (default 7200).
 
 ## Troubleshooting
 
@@ -69,6 +83,11 @@ not leave a partial final video.
   settings; re-render it or update the project settings before assembly.
 - Stream-copy failure followed by a successful re-encode is expected when clip
   timebases or codecs differ; the final video is still valid.
+- `FFmpeg motion interpolation failed`: lower the assembly timeout pressure by
+  using fewer/shorter clips, or set Export FPS equal to the generation FPS to
+  skip interpolation. The source clips are untouched.
+- `The final output is ... fps, expected ...`: the encoder did not honor the
+  export FPS. Check the FFmpeg build and retry; do not ship the file.
 
 ## Manual check
 

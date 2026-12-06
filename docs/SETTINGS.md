@@ -27,17 +27,24 @@ is honored by the app and by tests.
 
 ### Project defaults
 
-- FPS, width, height, and duration used when creating new projects and clips.
-- Width and height must be multiples of 16.
-- Duration is stored in seconds; frames are calculated with the Wan `4n+1`
-  rule.
+- **Generation FPS**: frame rate sent to Wan (default `24`). Wan 2.2 is trained
+  at 24 fps.
+- **Export FPS**: delivered frame rate (default `30`). When it differs from the
+  generation FPS, assembly uses real FFmpeg motion interpolation.
+- **Width / height**: must be multiples of 16.
+- **Duration**: stored in seconds; frames are calculated with the Wan `4n+1`
+  rule and capped at 241 frames per clip.
+- The default 10 s clip is 241 frames at 24 fps. Its 30 fps export is 301
+  interpolated frames. 241 frames is experimental on 8 GB GPUs; 5 s / 121
+  frames is the native fallback.
 
 ### Queue and retry
 
 - **Max attempts**: automatic retries per render job (`1` = no automatic retry).
 - **Poll interval**: history polling interval while a job runs.
 - **WebSocket timeout**: receive timeout for ComfyUI progress events.
-- **Job timeout**: hard limit before an active job is interrupted.
+- **Job timeout**: hard limit before an active job is interrupted (default
+  `21600` seconds / 6 hours, because a 241-frame render can take hours).
 - **History grace polls**: consecutive missing-history polls before a job is
   considered lost.
 
@@ -47,7 +54,8 @@ is honored by the app and by tests.
   `ffmpeg`).
 - **ffprobe executable**: command or absolute path used for clip verification
   (default `ffprobe`).
-- **Assembly timeout**: maximum seconds for one FFmpeg command (default 3600).
+- **Assembly timeout**: maximum seconds for one FFmpeg command (default 7200,
+  because motion interpolation is slower than stream copy).
 
 ## Saving
 
@@ -79,9 +87,10 @@ app.
 ## Validation
 
 - ComfyUI URL must be a valid HTTP(S) URL.
-- FPS is 1-120.
+- Generation and export FPS are 1-120.
 - Width and height are 64-4096 and multiples of 16.
-- Duration is positive.
+- Duration is positive, produces a `4n+1` frame count, and does not exceed 241
+  frames per clip.
 - Retry attempts are 1-10.
 - Poll/WebSocket/job timeouts are positive.
 - FFmpeg and ffprobe executable names must not be empty.

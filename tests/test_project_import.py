@@ -19,13 +19,25 @@ def test_import_valid_project(services: Services, sample_project: dict) -> None:
 
     clips = services.clips.list_clips(project.id)
     assert [clip.id for clip in clips] == ["clip_001", "clip_002", "clip_003"]
-    assert [clip.frames for clip in clips] == [81, 121, 161]
+    assert [clip.frames for clip in clips] == [241, 241, 241]
     assert all(clip.status == ClipStatus.PENDING for clip in clips)
 
     project_json = Path(project.project_dir) / "project.json"
     assert project_json.read_text(encoding="utf-8") == raw_text
     for subdir in ("clips", "exports", "audio", "subtitles", "thumbnails", "logs"):
         assert (Path(project.project_dir) / subdir).is_dir()
+
+
+def test_checked_in_sample_project_imports(services: Services) -> None:
+    path = Path(__file__).resolve().parents[1] / "examples" / "sample_project.json"
+    project = services.projects.import_from_text(
+        path.read_text(encoding="utf-8"), source_name="sample_project.json"
+    )
+
+    assert project.fps == 24
+    clips = services.clips.list_clips(project.id)
+    assert [clip.duration_seconds for clip in clips] == [10.0, 10.0, 10.0]
+    assert [clip.frames for clip in clips] == [241, 241, 241]
 
 
 def test_import_invalid_json(services: Services) -> None:
@@ -53,6 +65,15 @@ def test_import_invalid_duration(services: Services, sample_project: dict) -> No
     with pytest.raises(ProjectImportError) as excinfo:
         services.projects.import_from_text(json.dumps(sample_project))
     assert any("non-integer" in message for message in excinfo.value.messages)
+
+
+def test_import_rejects_single_clips_above_241_frames(
+    services: Services, sample_project: dict
+) -> None:
+    sample_project["clips"][0]["duration_seconds"] = 15
+    with pytest.raises(ProjectImportError) as excinfo:
+        services.projects.import_from_text(json.dumps(sample_project))
+    assert any("exceeds the supported maximum" in message for message in excinfo.value.messages)
 
 
 def test_import_rejects_non_lowercase_ids(

@@ -73,7 +73,8 @@ may be retried according to `retry.max_attempts`.
 On worker start, recovery checks each active job:
 
 - History says completed: download the output and complete the job.
-- History says error: fail the job (and retry if attempts remain).
+- History says error: fail the job (and retry if attempts remain), except for
+  out-of-memory errors, which never retry automatically.
 - Prompt is still queued/running: resume monitoring.
 - Prompt is unknown: interrupt the job and retry if attempts remain.
 - Job has no prompt id: interrupt it; retry manually.
@@ -83,6 +84,11 @@ On worker start, recovery checks each active job:
 `retry.max_attempts` in `config/settings.yaml` controls automatic retries
 (default `1`, meaning no automatic retry). A retry creates a new job attempt and
 keeps the clip error message until the next attempt starts.
+
+Out-of-memory failures are special: the app detects CUDA/PyTorch OOM messages,
+never retries them automatically, and preserves the project, clip, and queue.
+The job error suggests a lower resolution or a shorter native 5-second clip.
+This avoids spending hours on a deterministic failure.
 
 - Queued job cancelled: job becomes `cancelled`; clip returns to `pending`.
 - Active job cancelled: the app calls ComfyUI `/interrupt`, then marks the job
@@ -99,13 +105,14 @@ retry:
 render:
   poll_interval_seconds: 2.0
   ws_timeout_seconds: 1.0
-  job_timeout_seconds: 3600.0
+  job_timeout_seconds: 21600.0
   history_grace_polls: 3
 ```
 
 - `poll_interval_seconds`: history polling interval while a job runs.
 - `ws_timeout_seconds`: WebSocket receive timeout.
-- `job_timeout_seconds`: hard limit before the worker interrupts a job.
+- `job_timeout_seconds`: hard limit before the worker interrupts a job. The
+  default is 6 hours because a 241-frame render on an 8 GB GPU can be slow.
 - `history_grace_polls`: consecutive missing-history polls before a job is
   considered lost.
 
@@ -120,7 +127,11 @@ render:
 - **No video output was found**: the workflow finished without a video file in
   history. Check the ComfyUI save/output node.
 - **Job timed out**: increase `render.job_timeout_seconds` or investigate the
-  ComfyUI console.
+  ComfyUI console. A 241-frame job can legitimately take hours.
+- **GPU out of memory**: lower the resolution (for example 832×480) or use a
+  5-second / 121-frame clip. The failed job and the rest of the queue are
+  preserved; OOM is not retried automatically. The 8 GB claim for Wan 5B
+  applies to the native 121-frame template, not 241 frames.
 - **A crash happened during submission**: if the app stopped after ComfyUI
   accepted the prompt but before the prompt id was stored, the job is marked
   interrupted on recovery. Check the ComfyUI queue for an orphaned prompt before
@@ -133,6 +144,8 @@ render:
 - The worker runs inside the Streamlit process; closing the app stops it. Jobs
   remain in SQLite and are recovered on the next worker start.
 - Only one worker and one ComfyUI generation are supported.
-- FFmpeg assembly is not implemented yet.
+- 10-second / 241-frame clips are experimental: Wan was trained on 121 frames,
+  and 8 GB cards may OOM or take hours. Validate one clip before queueing many.
+- 30 fps is produced at assembly time by real FFmpeg interpolation, not by Wan.
 - The app never installs ComfyUI nodes or models and never modifies the ComfyUI
   installation.

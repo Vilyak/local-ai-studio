@@ -46,30 +46,50 @@ def render(services: Services) -> None:
         )
 
         st.subheader("Project defaults")
-        default_columns = st.columns(4)
+        default_columns = st.columns(5)
         fps = default_columns[0].number_input(
-            "FPS", min_value=1, max_value=120, value=settings.defaults.fps, step=1
+            "Generation FPS",
+            min_value=1,
+            max_value=120,
+            value=settings.defaults.fps,
+            step=1,
+            help="Wan 2.2 is trained at 24 fps. Keep this at 24 unless you know why.",
         )
-        width = default_columns[1].number_input(
+        export_fps = default_columns[1].number_input(
+            "Export FPS",
+            min_value=1,
+            max_value=120,
+            value=settings.defaults.export_fps,
+            step=1,
+            help=(
+                "Delivery frame rate. When it differs from generation FPS, "
+                "assembly uses real FFmpeg motion interpolation."
+            ),
+        )
+        width = default_columns[2].number_input(
             "Width",
             min_value=64,
             max_value=4096,
             value=settings.defaults.width,
             step=16,
         )
-        height = default_columns[2].number_input(
+        height = default_columns[3].number_input(
             "Height",
             min_value=64,
             max_value=4096,
             value=settings.defaults.height,
             step=16,
         )
-        duration = default_columns[3].number_input(
+        duration = default_columns[4].number_input(
             "Duration (seconds)",
             min_value=0.0625,
             value=float(settings.defaults.duration_seconds),
             step=0.5,
             format="%.4f",
+            help=(
+                "10s at 24 fps = 241 source frames. The 30 fps export is 301 "
+                "interpolated frames."
+            ),
         )
 
         st.subheader("Queue and retry")
@@ -139,6 +159,7 @@ def render(services: Services) -> None:
             workflow_path=workflow_path,
             mapping_path=mapping_path,
             fps=fps,
+            export_fps=export_fps,
             width=width,
             height=height,
             duration=duration,
@@ -186,6 +207,7 @@ def _build_settings(
     workflow_path: str,
     mapping_path: str,
     fps: int,
+    export_fps: int,
     width: int,
     height: int,
     duration: float,
@@ -217,6 +239,7 @@ def _build_settings(
         ),
         defaults=DefaultsSection(
             fps=int(fps),
+            export_fps=int(export_fps),
             width=int(width),
             height=int(height),
             duration_seconds=float(duration),

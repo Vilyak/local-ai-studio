@@ -19,7 +19,7 @@ class FakeRunner:
         *,
         width: int = 832,
         height: int = 480,
-        fps: int = 16,
+        fps: int = 24,
         video: bool = True,
         fail_copy: bool = False,
         fail_reencode: bool = False,
@@ -33,6 +33,8 @@ class FakeRunner:
         self.fail_reencode = fail_reencode
         self.fail_probe = fail_probe
         self.commands: list[list[str]] = []
+        self._output_fps = fps
+        self._final_frames: int | None = None
 
     def __call__(self, command: list[str], **kwargs: object) -> subprocess.CompletedProcess:
         self.commands.append(list(command))
@@ -52,25 +54,41 @@ class FakeRunner:
         reencode = "libx264" in command
         if (reencode and self.fail_reencode) or (not reencode and self.fail_copy):
             return subprocess.CompletedProcess(command, 1, "", "synthetic ffmpeg error")
+        if "-vf" in command:
+            filter_graph = command[command.index("-vf") + 1]
+            for part in filter_graph.split(":"):
+                if part.startswith("minterpolate=fps="):
+                    self._output_fps = int(part.rsplit("=", 1)[1])
+            self._final_frames = (
+                int(command[command.index("-frames:v") + 1])
+                if "-frames:v" in command
+                else None
+            )
+        else:
+            self._output_fps = self.fps
+            self._final_frames = None
         output = Path(command[-1])
         output.write_bytes(b"synthetic final video")
         return subprocess.CompletedProcess(command, 0, "", "")
 
     def _probe(self, path: Path) -> dict:
-        durations = {"clip_001": 5.0, "clip_002": 7.5, "clip_003": 10.0}
-        duration = durations.get(path.stem, 5.0)
+        final = "_final" in path.stem
+        duration = 30.0 if final else 10.0
+        fps = self._output_fps if final else self.fps
+        frames = self._final_frames if final else 241
         streams = []
         if self.video:
-            streams.append(
-                {
-                    "codec_type": "video",
-                    "codec_name": "h264",
-                    "width": self.width,
-                    "height": self.height,
-                    "avg_frame_rate": f"{self.fps}/1",
-                    "duration": str(duration),
-                }
-            )
+            stream = {
+                "codec_type": "video",
+                "codec_name": "h264",
+                "width": self.width,
+                "height": self.height,
+                "avg_frame_rate": f"{fps}/1",
+                "duration": str(duration),
+            }
+            if frames is not None:
+                stream["nb_frames"] = str(frames)
+            streams.append(stream)
         streams.append({"codec_type": "audio", "codec_name": "aac"})
         return {
             "format": {"duration": str(duration)},
@@ -138,8 +156,9 @@ def test_probe_file_parses_media(
 
     assert media.width == 832
     assert media.height == 480
-    assert media.fps == pytest.approx(16.0)
-    assert media.duration_seconds == pytest.approx(5.0)
+    assert media.fps == pytest.approx(24.0)
+    assert media.frames == 241
+    assert media.duration_seconds == pytest.approx(10.0)
     assert media.video_codec == "h264"
     assert media.audio_codec == "aac"
     assert media.size_bytes == 5
@@ -233,13 +252,13 @@ def test_verify_project_rejects_resolution_mismatch(
 def test_verify_project_rejects_fps_mismatch(
     services: Services, sample_project: dict
 ) -> None:
-    _use_runner(services, FakeRunner(fps=24))
+    _use_runner(services, FakeRunner(fps=30))
     project, _ = _prepare(services, sample_project)
 
     report = services.assemblies.verify_project(project.id)
 
     assert report.ready is False
-    assert any("frame rate is 24" in error for error in report.errors)
+    assert any("frame rate is 30" in error for error in report.errors)
 
 
 def test_verify_project_rejects_missing_video_stream(
@@ -287,9 +306,10 @@ def test_build_manifest_requires_ready_project(
         services.assemblies.build_manifest(project.id)
 
 
-def test_assemble_stream_copy(
+def test_assemble_stream_copy_when_export_matches_source(
     services: Services, sample_project: dict
 ) -> None:
+    services.settings.defaults.export_fps = 24
     runner = _use_runner(services, FakeRunner())
     project, _ = _prepare(services, sample_project)
 
@@ -297,6 +317,7 @@ def test_assemble_stream_copy(
 
     assert result.output_path.is_file()
     assert result.used_reencode is False
+    assert result.used_interpolation is False
     assert result.output_path.parent.name == "exports"
     assert result.manifest.final_output == str(result.output_path)
     assert result.manifest.final_media is not None
@@ -312,15 +333,45 @@ def test_assemble_stream_copy(
     assert loaded.final_output == str(result.output_path)
 
 
+def test_assemble_interpolates_source_to_export_fps(
+    services: Services, sample_project: dict
+) -> None:
+    runner = _use_runner(services, FakeRunner())
+    project, _ = _prepare(services, sample_project)
+
+    result = services.assemblies.assemble(project.id)
+
+    assert result.used_reencode is True
+    assert result.used_interpolation is True
+    assert result.manifest.fps == 24
+    assert result.manifest.export_fps == 30
+    assert result.output_media is not None
+    assert result.output_media.fps == pytest.approx(30.0)
+    assert result.output_media.frames == 903
+    ffmpeg_commands = [
+        command
+        for command in runner.commands
+        if "-version" not in command and "-print_format" not in command
+    ]
+    assert len(ffmpeg_commands) == 1
+    command = ffmpeg_commands[0]
+    assert any("minterpolate=fps=30" in part for part in command)
+    assert "-frames:v" in command
+    assert command[command.index("-frames:v") + 1] == "903"
+    assert "-r" not in command
+
+
 def test_assemble_falls_back_to_reencode(
     services: Services, sample_project: dict
 ) -> None:
+    services.settings.defaults.export_fps = 24
     runner = _use_runner(services, FakeRunner(fail_copy=True))
     project, _ = _prepare(services, sample_project)
 
     result = services.assemblies.assemble(project.id)
 
     assert result.used_reencode is True
+    assert result.used_interpolation is False
     assert result.output_path.is_file()
     ffmpeg_commands = [
         command
@@ -334,10 +385,24 @@ def test_assemble_falls_back_to_reencode(
 def test_assemble_failure_removes_partial_output(
     services: Services, sample_project: dict
 ) -> None:
+    services.settings.defaults.export_fps = 24
     _use_runner(services, FakeRunner(fail_copy=True, fail_reencode=True))
     project, _ = _prepare(services, sample_project)
 
     with pytest.raises(AssemblyError, match="FFmpeg assembly failed"):
+        services.assemblies.assemble(project.id)
+
+    exports = project.project_dir / "exports"
+    assert not list(exports.glob("*_final*.mp4"))
+
+
+def test_interpolation_failure_removes_partial_output(
+    services: Services, sample_project: dict
+) -> None:
+    _use_runner(services, FakeRunner(fail_reencode=True))
+    project, _ = _prepare(services, sample_project)
+
+    with pytest.raises(AssemblyError, match="motion interpolation failed"):
         services.assemblies.assemble(project.id)
 
     exports = project.project_dir / "exports"

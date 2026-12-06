@@ -11,6 +11,7 @@ class MediaProbe(BaseModel):
     width: int | None = None
     height: int | None = None
     fps: float | None = None
+    frames: int | None = None
     video_codec: str | None = None
     audio_codec: str | None = None
     size_bytes: int = 0
@@ -60,7 +61,9 @@ class AssemblyManifest(BaseModel):
     schema_version: str = "1.0"
     project_id: str
     title: str
+    # Source/generation frame rate. export_fps is the delivered frame rate.
     fps: int
+    export_fps: int = 30
     width: int
     height: int
     created_at: datetime
@@ -78,3 +81,4 @@ class AssemblyResult(BaseModel):
     output_media: MediaProbe | None = None
     command: list[str] = Field(default_factory=list)
     used_reencode: bool = False
+    used_interpolation: bool = False
